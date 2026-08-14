@@ -1,0 +1,6 @@
+# Local credentials — never commit these. The repo has to be public for
+# GitHub Pages on a free account, so anything secret stays out of it.
+js/config.local.js
+
+.DS_Store
+*.swp

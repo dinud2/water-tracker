@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Hydro</title>
+<meta name="description" content="NFC water bottle tracker">
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#05080f" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eaf2fb" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Hydro">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- ── Boot / setup gate ─────────────────────────────────────────────── -->
+<div id="setup" class="setup" hidden>
+  <div class="setup-card">
+    <div class="setup-drop" aria-hidden="true">
+      <svg viewBox="0 0 24 32"><path d="M12 0C12 0 0 13.5 0 21a12 12 0 0 0 24 0C24 13.5 12 0 12 0z"/></svg>
+    </div>
+    <h1>Connect Hydro</h1>
+    <p class="setup-lede">
+      Paste the three values from your Supabase project. They're stored only on
+      this device and never leave it except to talk to your own database.
+    </p>
+    <label>
+      <span>Project URL</span>
+      <input id="cfg-url" type="url" inputmode="url" autocomplete="off"
+             autocapitalize="off" spellcheck="false"
+             placeholder="https://xxxxxxxx.supabase.co">
+    </label>
+    <label>
+      <span>Anon / publishable key</span>
+      <input id="cfg-key" type="text" autocomplete="off" autocapitalize="off"
+             spellcheck="false" placeholder="eyJhbGciOi…">
+    </label>
+    <label>
+      <span>Access token</span>
+      <input id="cfg-token" type="text" autocomplete="off" autocapitalize="off"
+             spellcheck="false" placeholder="from the bottom of schema.sql">
+    </label>
+    <p id="setup-error" class="setup-error" role="alert" hidden></p>
+    <button id="setup-save" class="btn btn-primary btn-block">Connect</button>
+  </div>
+</div>
+
+<!-- ── App ───────────────────────────────────────────────────────────── -->
+<main id="app" class="app" hidden>
+
+  <!-- Today -->
+  <section class="panel" id="panel-today">
+    <header class="panel-head">
+      <div>
+        <p class="eyebrow" id="today-date">Today</p>
+        <h1 class="panel-title">Hydration</h1>
+      </div>
+      <button id="theme-toggle" class="icon-btn" aria-label="Toggle colour theme">
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.2"/>
+          <g stroke-linecap="round"><path d="M12 2v2.6M12 19.4V22M2 12h2.6M19.4 12H22M4.9 4.9l1.9 1.9M17.2 17.2l1.9 1.9M19.1 4.9l-1.9 1.9M6.8 17.2l-1.9 1.9"/></g>
+        </svg>
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/>
+        </svg>
+      </button>
+    </header>
+
+    <div class="stage">
+      <canvas id="bottle" aria-hidden="true"></canvas>
+      <div class="readout">
+        <p class="readout-main"><span id="amount">0.0</span><span class="unit">L</span></p>
+        <p class="readout-sub">of <span id="goal">3.6</span> L goal</p>
+      </div>
+      <p id="stage-status" class="visually-hidden" role="status" aria-live="polite"></p>
+    </div>
+
+    <div class="actions">
+      <button id="add-bottle" class="btn btn-primary btn-add">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>
+        <span>Log <b id="bottle-size">1.2</b> L bottle</span>
+      </button>
+      <div class="quick-row">
+        <button class="btn btn-ghost quick" data-ml="250">250 ml</button>
+        <button class="btn btn-ghost quick" data-ml="500">500 ml</button>
+        <button class="btn btn-ghost quick" data-ml="600" id="quick-half">Half</button>
+        <button id="undo" class="btn btn-ghost quick quick-undo" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10a6 6 0 0 1 0 12h-3" stroke-linecap="round"/></svg>
+          Undo
+        </button>
+      </div>
+    </div>
+
+    <button class="scroll-hint" data-goto="panel-history" aria-label="View history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </section>
+
+  <!-- History -->
+  <section class="panel panel-scroll" id="panel-history">
+    <header class="panel-head">
+      <div>
+        <p class="eyebrow">Last 30 days</p>
+        <h1 class="panel-title">History</h1>
+      </div>
+    </header>
+
+    <div class="stat-grid">
+      <div class="stat">
+        <p class="stat-value" id="stat-streak">0</p>
+        <p class="stat-label">Day streak</p>
+      </div>
+      <div class="stat">
+        <p class="stat-value" id="stat-best">0</p>
+        <p class="stat-label">Best streak</p>
+      </div>
+      <div class="stat">
+        <p class="stat-value" id="stat-avg">0.0<span class="stat-unit">L</span></p>
+        <p class="stat-label">Daily average</p>
+      </div>
+      <div class="stat">
+        <p class="stat-value" id="stat-days">0</p>
+        <p class="stat-label">Days tracked</p>
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <canvas id="chart" aria-label="Daily water intake over the last 30 days"></canvas>
+      <p id="chart-empty" class="chart-empty" hidden>No drinks logged yet.</p>
+    </div>
+
+    <button class="scroll-hint scroll-hint-up" data-goto="panel-today" aria-label="Back to today">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 15l-6-6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="scroll-hint" data-goto="panel-settings" aria-label="Open settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </section>
+
+  <!-- Settings -->
+  <section class="panel panel-scroll" id="panel-settings">
+    <header class="panel-head">
+      <div>
+        <p class="eyebrow">Configuration</p>
+        <h1 class="panel-title">Settings</h1>
+      </div>
+    </header>
+
+    <div class="card">
+      <div class="field">
+        <label for="set-goal">Daily goal</label>
+        <div class="stepper">
+          <button class="step" data-step="-200" data-target="set-goal" aria-label="Decrease goal">−</button>
+          <output id="set-goal" data-ml="3600">3.6 L</output>
+          <button class="step" data-step="200" data-target="set-goal" aria-label="Increase goal">+</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="set-bottle">Bottle size</label>
+        <div class="stepper">
+          <button class="step" data-step="-100" data-target="set-bottle" aria-label="Decrease bottle size">−</button>
+          <output id="set-bottle" data-ml="1200">1.2 L</output>
+          <button class="step" data-step="100" data-target="set-bottle" aria-label="Increase bottle size">+</button>
+        </div>
+      </div>
+      <p class="field-note">
+        The NFC tag logs whatever the bottle size is set to — change it here and
+        the tag follows, no re-programming needed.
+      </p>
+      <button id="save-settings" class="btn btn-primary btn-block" disabled>Save</button>
+    </div>
+
+    <div class="card">
+      <div class="field field-row">
+        <div>
+          <label>Tilt to slosh</label>
+          <p class="field-note field-note-tight">Use the phone's motion sensor to swirl the water.</p>
+        </div>
+        <button id="tilt-toggle" class="toggle" role="switch" aria-checked="false"><span></span></button>
+      </div>
+      <div class="field field-row">
+        <div>
+          <label>Theme</label>
+          <p class="field-note field-note-tight">Follows the system unless you override it.</p>
+        </div>
+        <select id="theme-select" class="select">
+          <option value="auto">Auto</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="card-title">Connection</p>
+      <p class="mono-line" id="conn-url">—</p>
+      <p class="field-note">
+        Credentials live in this browser's local storage only. Disconnecting
+        clears them from this device; your data stays in Supabase.
+      </p>
+      <button id="disconnect" class="btn btn-ghost btn-block btn-danger">Disconnect this device</button>
+    </div>
+
+    <button class="scroll-hint scroll-hint-up" data-goto="panel-history" aria-label="Back to history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 15l-6-6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </section>
+</main>
+
+<!-- Transient toast -->
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- Offline / error banner -->
+<div id="banner" class="banner" hidden></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

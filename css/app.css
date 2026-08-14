@@ -1,0 +1,677 @@
+/* ==========================================================================
+   Hydro — water tracker
+   Theme tokens are defined light-first on :root, then overridden for dark in
+   two places: the system-preference media query (guarded so an explicit light
+   choice still wins) and the explicit [data-theme="dark"] selector.
+   ========================================================================== */
+
+:root {
+  /* surfaces */
+  --bg:            #eaf2fb;
+  --bg-glow-a:     rgba(56, 189, 248, 0.30);
+  --bg-glow-b:     rgba(14, 116, 190, 0.16);
+  --card:          rgba(255, 255, 255, 0.66);
+  --card-stroke:   rgba(12, 42, 74, 0.10);
+  --card-shadow:   0 12px 40px -12px rgba(12, 42, 74, 0.28);
+
+  /* text */
+  --text:          #0b2036;
+  --text-dim:      #55708a;
+  --text-faint:    #8ba2b8;
+
+  /* water — read by the canvas via getComputedStyle */
+  --water-top:     #4cc4f5;
+  --water-mid:     #1b95d8;
+  --water-deep:    #0a5f9e;
+  --water-foam:    #d7f2ff;
+  --glass-line:    rgba(11, 32, 54, 0.22);
+  --glass-fill:    rgba(255, 255, 255, 0.42);
+  --ring-track:    rgba(11, 32, 54, 0.10);
+
+  /* accents */
+  --accent:        #0b84c9;
+  --accent-ink:    #ffffff;
+  --ghost:         rgba(12, 42, 74, 0.06);
+  --ghost-hover:   rgba(12, 42, 74, 0.11);
+  --danger:        #c0392b;
+  --good:          #17a673;
+
+  --radius:        20px;
+  --radius-sm:     13px;
+  --blur:          saturate(170%) blur(22px);
+
+  --ease-spring:   cubic-bezier(0.22, 1.28, 0.42, 1);
+  --ease-out:      cubic-bezier(0.22, 0.9, 0.3, 1);
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:          #04070d;
+    --bg-glow-a:   rgba(28, 150, 220, 0.30);
+    --bg-glow-b:   rgba(8, 60, 110, 0.34);
+    --card:        rgba(148, 187, 224, 0.07);
+    --card-stroke: rgba(160, 200, 240, 0.13);
+    --card-shadow: 0 16px 46px -16px rgba(0, 0, 0, 0.8);
+
+    --text:        #e9f4ff;
+    --text-dim:    #93aec8;
+    --text-faint:  #5f7794;
+
+    --water-top:   #46c8ff;
+    --water-mid:   #1685cf;
+    --water-deep:  #063c6b;
+    --water-foam:  #bde9ff;
+    --glass-line:  rgba(180, 220, 255, 0.26);
+    --glass-fill:  rgba(150, 200, 245, 0.05);
+    --ring-track:  rgba(160, 200, 240, 0.14);
+
+    --accent:      #2ba6ec;
+    --accent-ink:  #01131f;
+    --ghost:       rgba(160, 200, 240, 0.09);
+    --ghost-hover: rgba(160, 200, 240, 0.16);
+    --danger:      #f2755f;
+    --good:        #34d39b;
+
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg:          #04070d;
+  --bg-glow-a:   rgba(28, 150, 220, 0.30);
+  --bg-glow-b:   rgba(8, 60, 110, 0.34);
+  --card:        rgba(148, 187, 224, 0.07);
+  --card-stroke: rgba(160, 200, 240, 0.13);
+  --card-shadow: 0 16px 46px -16px rgba(0, 0, 0, 0.8);
+
+  --text:        #e9f4ff;
+  --text-dim:    #93aec8;
+  --text-faint:  #5f7794;
+
+  --water-top:   #46c8ff;
+  --water-mid:   #1685cf;
+  --water-deep:  #063c6b;
+  --water-foam:  #bde9ff;
+  --glass-line:  rgba(180, 220, 255, 0.26);
+  --glass-fill:  rgba(150, 200, 245, 0.05);
+  --ring-track:  rgba(160, 200, 240, 0.14);
+
+  --accent:      #2ba6ec;
+  --accent-ink:  #01131f;
+  --ghost:       rgba(160, 200, 240, 0.09);
+  --ghost-hover: rgba(160, 200, 240, 0.16);
+  --danger:      #f2755f;
+  --good:        #34d39b;
+
+  color-scheme: dark;
+}
+
+/* --------------------------------------------------------------------------
+   Base
+   -------------------------------------------------------------------------- */
+
+* { box-sizing: border-box; }
+
+/* Several elements below set an explicit `display`, which would otherwise beat
+   the [hidden] attribute's UA default and leave them on screen. */
+[hidden] { display: none !important; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 400 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text",
+        "Segoe UI", Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overflow: hidden;
+  transition: background-color .5s var(--ease-out), color .5s var(--ease-out);
+}
+
+/* Two slow-drifting radial glows behind everything, so the background is never
+   flat. Pinned to the viewport, unaffected by panel scrolling. */
+body::before,
+body::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  border-radius: 50%;
+  filter: blur(70px);
+  pointer-events: none;
+  will-change: transform;
+}
+body::before {
+  width: 78vmax; height: 78vmax;
+  top: -34vmax; right: -26vmax;
+  background: var(--bg-glow-a);
+  animation: drift-a 26s ease-in-out infinite alternate;
+}
+body::after {
+  width: 62vmax; height: 62vmax;
+  bottom: -30vmax; left: -22vmax;
+  background: var(--bg-glow-b);
+  animation: drift-b 32s ease-in-out infinite alternate;
+}
+@keyframes drift-a {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to   { transform: translate3d(-7vmax, 6vmax, 0) scale(1.14); }
+}
+@keyframes drift-b {
+  from { transform: translate3d(0, 0, 0) scale(1.1); }
+  to   { transform: translate3d(6vmax, -5vmax, 0) scale(1); }
+}
+
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+
+svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px;
+  padding: 0; margin: -1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Panels / scroll snapping
+   -------------------------------------------------------------------------- */
+
+/* `proximity` rather than `mandatory`: the settings panel is taller than the
+   viewport, and mandatory snapping would spring it back to the panel start on
+   release, making the bottom of the panel unreachable. */
+.app {
+  height: 100dvh;
+  overflow-y: auto;
+  scroll-snap-type: y proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.app::-webkit-scrollbar { display: none; }
+
+.panel {
+  position: relative;
+  min-height: 100dvh;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: calc(env(safe-area-inset-top) + 22px) 22px
+           calc(env(safe-area-inset-bottom) + 22px);
+}
+
+/* `safe` keeps overflowing content reachable instead of clipping it above the
+   scroll container, which plain `center` would do. */
+.panel-scroll { justify-content: safe center; }
+
+.panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+}
+.eyebrow {
+  margin: 0 0 3px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+.panel-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+.icon-btn {
+  flex: 0 0 auto;
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--card);
+  border: 1px solid var(--card-stroke);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  color: var(--text-dim);
+  transition: transform .3s var(--ease-spring), color .25s;
+}
+.icon-btn:active { transform: scale(0.9); }
+.icon-btn svg { width: 20px; height: 20px; }
+.icon-btn .i-moon { display: none; }
+:root[data-theme="dark"] .icon-btn .i-sun { display: none; }
+:root[data-theme="dark"] .icon-btn .i-moon { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .icon-btn .i-sun  { display: none; }
+  :root:not([data-theme="light"]) .icon-btn .i-moon { display: block; }
+}
+
+/* --------------------------------------------------------------------------
+   Stage — the bottle
+   -------------------------------------------------------------------------- */
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+}
+#bottle {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: manipulation;
+}
+
+.readout {
+  position: absolute;
+  inset: auto 0 auto 0;
+  top: 50%;
+  transform: translateY(-50%);
+  text-align: center;
+  pointer-events: none;
+  mix-blend-mode: normal;
+}
+.readout-main {
+  margin: 0;
+  font-size: clamp(46px, 15vw, 68px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 22px rgba(0, 0, 0, 0.22);
+}
+.readout-main .unit {
+  font-size: 0.42em;
+  font-weight: 600;
+  margin-left: 3px;
+  letter-spacing: 0;
+  vertical-align: 0.42em;
+  opacity: .72;
+}
+/* Sits on top of the water, whose colour is close to --text-dim in both
+   themes — so this uses the full-contrast ink at reduced opacity instead. */
+.readout-sub {
+  margin: 7px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  opacity: .72;
+}
+
+/* Fires once when the goal is reached. */
+.readout.celebrate .readout-main {
+  animation: pop .85s var(--ease-spring);
+}
+@keyframes pop {
+  0%   { transform: scale(1); }
+  32%  { transform: scale(1.16); }
+  100% { transform: scale(1); }
+}
+
+/* --------------------------------------------------------------------------
+   Buttons
+   -------------------------------------------------------------------------- */
+
+.actions { flex: 0 0 auto; display: flex; flex-direction: column; gap: 10px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 15px;
+  padding: 13px 16px;
+  transition: transform .28s var(--ease-spring), background-color .22s, opacity .22s;
+  user-select: none;
+}
+.btn:active:not(:disabled) { transform: scale(0.955); }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn svg { width: 18px; height: 18px; stroke-width: 2.1; }
+
+.btn-primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 10px 26px -10px var(--accent);
+}
+.btn-ghost {
+  background: var(--ghost);
+  color: var(--text-dim);
+  border: 1px solid var(--card-stroke);
+}
+.btn-ghost:active:not(:disabled) { background: var(--ghost-hover); }
+.btn-block { width: 100%; }
+.btn-danger { color: var(--danger); }
+
+.btn-add { padding: 17px 18px; font-size: 16.5px; border-radius: 17px; }
+.btn-add b { font-weight: 700; }
+
+.quick-row { display: flex; gap: 8px; }
+.quick { flex: 1 1 0; padding: 11px 6px; font-size: 13.5px; min-width: 0; }
+.quick-undo { gap: 5px; }
+.quick-undo svg { width: 14px; height: 14px; }
+
+/* Downward chevron nudging the user to the next panel. */
+.scroll-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom) + 4px);
+  transform: translateX(-50%);
+  width: 34px; height: 34px;
+  color: var(--text-faint);
+  opacity: .6;
+  animation: bob 2.4s ease-in-out infinite;
+}
+.scroll-hint-up {
+  bottom: auto;
+  top: calc(env(safe-area-inset-top) + 2px);
+  animation: none;
+  opacity: .35;
+}
+@keyframes bob {
+  0%, 100% { transform: translate(-50%, 0); }
+  50%      { transform: translate(-50%, 5px); }
+}
+
+/* --------------------------------------------------------------------------
+   Cards, stats, chart
+   -------------------------------------------------------------------------- */
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.card-title {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: .085em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+.stat {
+  background: var(--card);
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius-sm);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  padding: 14px 15px;
+}
+.stat-value {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.stat-unit { font-size: 0.52em; font-weight: 600; margin-left: 2px; opacity: .65; }
+.stat-label {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--text-faint);
+  font-weight: 500;
+}
+
+/* Fixed height rather than flex-grow: letting the card fill the panel stretched
+   30 bars into needles. */
+.chart-card {
+  flex: 0 0 auto;
+  height: clamp(200px, 32dvh, 260px);
+  position: relative;
+  padding: 16px 12px 12px;
+}
+#chart { display: block; width: 100%; height: 100%; }
+.chart-empty {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  margin: 0; font-size: 14px; color: var(--text-faint);
+}
+
+/* --------------------------------------------------------------------------
+   Fields
+   -------------------------------------------------------------------------- */
+
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 14px; }
+.field label { font-size: 15px; font-weight: 600; }
+.field-note { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--text-faint); }
+.field-note-tight { margin-top: 2px; max-width: 30ch; }
+
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--ghost);
+  border: 1px solid var(--card-stroke);
+  border-radius: var(--radius-sm);
+  padding: 5px;
+}
+.stepper output {
+  flex: 1 1 auto;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.step {
+  width: 38px; height: 34px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: var(--card);
+  transition: transform .25s var(--ease-spring);
+}
+.step:active { transform: scale(0.88); }
+
+.toggle {
+  flex: 0 0 auto;
+  width: 50px; height: 30px;
+  border-radius: 15px;
+  background: var(--ghost-hover);
+  padding: 3px;
+  transition: background-color .3s var(--ease-out);
+}
+.toggle span {
+  display: block;
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+  transition: transform .34s var(--ease-spring);
+}
+.toggle[aria-checked="true"] { background: var(--accent); }
+.toggle[aria-checked="true"] span { transform: translateX(20px); }
+
+.select {
+  flex: 0 0 auto;
+  background: var(--ghost);
+  border: 1px solid var(--card-stroke);
+  border-radius: 11px;
+  padding: 9px 11px;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.mono-line {
+  margin: 0;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 12.5px;
+  color: var(--text-dim);
+  word-break: break-all;
+}
+
+/* --------------------------------------------------------------------------
+   Setup screen
+   -------------------------------------------------------------------------- */
+
+.setup {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  padding: calc(env(safe-area-inset-top) + 20px) 20px
+           calc(env(safe-area-inset-bottom) + 20px);
+  overflow-y: auto;
+}
+.setup-card {
+  width: min(100%, 420px);
+  background: var(--card);
+  border: 1px solid var(--card-stroke);
+  border-radius: 24px;
+  box-shadow: var(--card-shadow);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  padding: 26px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  animation: rise .6s var(--ease-spring) both;
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+.setup-drop {
+  width: 42px; height: 54px;
+  margin: 0 auto 2px;
+  color: var(--accent);
+  animation: bob-drop 3s ease-in-out infinite;
+}
+.setup-drop svg { fill: currentColor; stroke: none; }
+@keyframes bob-drop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50%      { transform: translateY(-6px) rotate(-4deg); }
+}
+.setup-card h1 {
+  margin: 0;
+  text-align: center;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.setup-lede {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.setup-card label { display: flex; flex-direction: column; gap: 6px; }
+.setup-card label span {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.setup-card input {
+  width: 100%;
+  background: var(--ghost);
+  border: 1px solid var(--card-stroke);
+  border-radius: 11px;
+  padding: 12px 13px;
+  font-size: 16px; /* 16px avoids iOS zoom-on-focus */
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+.setup-card input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.setup-error {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+/* --------------------------------------------------------------------------
+   Toast + banner
+   -------------------------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  /* Clears the log button and the quick-add row on the Today panel. */
+  bottom: calc(env(safe-area-inset-bottom) + 148px);
+  transform: translate(-50%, 14px);
+  z-index: 50;
+  padding: 11px 18px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--card-stroke);
+  box-shadow: var(--card-shadow);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .3s, transform .4s var(--ease-spring);
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.good { color: var(--good); }
+.toast.bad  { color: var(--danger); }
+
+.banner {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 45;
+  padding: calc(env(safe-area-inset-top) + 8px) 16px 9px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  transform: translateY(-100%);
+  transition: transform .4s var(--ease-spring);
+}
+.banner.show { transform: none; }
+
+/* --------------------------------------------------------------------------
+   Reduced motion — kill ambient movement, keep state changes legible
+   -------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .001ms !important;
+  }
+  .scroll-hint { animation: none; }
+}
+
+/* Wider screens: cap the column so it doesn't sprawl on a desktop browser. */
+@media (min-width: 620px) {
+  .panel { padding-inline: max(22px, calc((100vw - 560px) / 2)); }
+  .stat-grid { grid-template-columns: repeat(4, 1fr); }
+}
