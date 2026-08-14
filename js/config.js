@@ -58,16 +58,37 @@ export function isComplete(cfg) {
   return Boolean(cfg && cfg.url && cfg.key && cfg.token);
 }
 
-/**
- * Trims whitespace (pasting from the Supabase dashboard drags in newlines) and
- * strips a trailing slash so URL joins stay predictable.
- */
+/** Trims whitespace — pasting from the dashboard drags in newlines. */
+export function normaliseConfig(cfg) {
+  return normalise(cfg);
+}
+
 function normalise(cfg) {
   return {
-    url:   String(cfg?.url   ?? '').trim().replace(/\/+$/, ''),
+    url:   normaliseUrl(cfg?.url),
     key:   String(cfg?.key   ?? '').trim(),
     token: String(cfg?.token ?? '').trim(),
   };
+}
+
+/**
+ * Reduces the project URL to a bare origin.
+ *
+ * A Supabase project URL is only ever scheme + host, and every RPC path is
+ * appended to it. Anything else that comes along with a paste — a trailing
+ * slash, the `/rest/v1` suffix shown elsewhere in the dashboard, a copied
+ * query string or fragment — would otherwise be concatenated into a malformed
+ * request path and rejected by the API gateway.
+ */
+export function normaliseUrl(raw) {
+  const value = String(raw ?? '').trim();
+  if (!value) return '';
+  try {
+    return new URL(value).origin;
+  } catch {
+    // No scheme, so URL() throws — leave it for the caller to reject.
+    return value.replace(/\/+$/, '');
+  }
 }
 
 /** Reads `#setup?url=…&key=…&token=…` if present. */

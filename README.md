@@ -191,6 +191,16 @@ motion sensor into a second spring that piles the water against one wall.
 run. Supabase projects created after 30 May 2026 no longer expose the Data API
 automatically. Re-run that section.
 
+**"Invalid path specified in request URL".** The Project URL had something
+after the hostname. The app now reduces whatever you paste to its bare origin,
+and prints the URL it actually requested underneath the error — check that it
+reads `https://<ref>.supabase.co/rest/v1/rpc/get_today` with no repeated
+segments. Paste only the **Project URL** from Settings → API, not the RESTful
+endpoint shown further down the same page.
+
+**"Invalid API key".** The anon key is wrong or truncated — it is a long JWT
+starting `eyJ`. This is reported separately from a bad access token.
+
 **"Access token rejected".** The token in the app does not match
 `public.access_tokens`. Retrieve it with:
 

@@ -9,7 +9,9 @@
  * subdirectory, so anything rooted at "/" would resolve to the domain root.
  */
 
-const VERSION = 'hydro-v1';
+// Bump on every deploy — the old cache is deleted on activate, which is what
+// forces an already-installed PWA to pick up changed JS promptly.
+const VERSION = 'hydro-v2';
 
 const SHELL = [
   './',

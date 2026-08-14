@@ -160,10 +160,25 @@ export class UI {
     this.el.app.hidden = false;
   }
 
-  setSetupError(message) {
-    this.el.setupError.hidden = !message;
-    this.el.setupError.textContent = message || '';
-    if (message) this.resetSetupButton();
+  /**
+   * @param {string|null} message
+   * @param {string} [detail] the URL that was actually requested — printed
+   *   underneath so a malformed project URL is obvious without a debugger
+   */
+  setSetupError(message, detail = '') {
+    const el = this.el.setupError;
+    el.hidden = !message;
+    el.textContent = '';
+    if (message) {
+      el.append(message);
+      if (detail) {
+        const line = document.createElement('span');
+        line.className = 'setup-error-url';
+        line.textContent = detail;
+        el.append(line);
+      }
+      this.resetSetupButton();
+    }
   }
 
   resetSetupButton() {

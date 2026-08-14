@@ -5,7 +5,7 @@
  * translation between UI intents and API calls. Nothing else drives the clock.
  */
 
-import { loadConfig, saveConfig, clearConfig } from './config.js';
+import { loadConfig, saveConfig, clearConfig, normaliseConfig } from './config.js';
 import { Api, ApiError } from './api.js';
 import { WaterSim } from './water.js';
 import { HistoryChart } from './chart.js';
@@ -44,12 +44,16 @@ class App {
    *   reported rather than waved through as "offline". Credentials that have
    *   worked before are trusted enough to boot offline.
    */
-  async connect(cfg, { fromSetup = false } = {}) {
-    if (!cfg) {
+  async connect(rawCfg, { fromSetup = false } = {}) {
+    if (!rawCfg) {
       this.ui.showSetup();
       return;
     }
 
+    // Normalise before the very first request, not just on save: values typed
+    // into the setup form used to reach the API verbatim, so a project URL with
+    // a stray path or query string could never correct itself.
+    const cfg = normaliseConfig(rawCfg);
     const api = new Api(cfg);
     try {
       const today = await api.verify();
@@ -81,6 +85,7 @@ class App {
         err instanceof ApiError && err.unauthorized
           ? 'That access token was rejected. Check the value printed at the end of schema.sql.'
           : `Could not reach the project: ${err.message}`,
+        err instanceof ApiError ? err.endpoint : '',
       );
     }
   }

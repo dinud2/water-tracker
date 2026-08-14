@@ -13,12 +13,14 @@ const QUEUE_KEY = 'hydro.queue';
 const TIMEOUT_MS = 12000;
 
 export class ApiError extends Error {
-  constructor(message, { status = 0, offline = false, unauthorized = false } = {}) {
+  constructor(message, { status = 0, offline = false, unauthorized = false, endpoint = '' } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.offline = offline;
     this.unauthorized = unauthorized;
+    /** The URL that was actually requested — shown on setup failures. */
+    this.endpoint = endpoint;
   }
 }
 
@@ -29,12 +31,13 @@ export class Api {
   }
 
   async rpc(fn, args = {}) {
+    const endpoint = `${this.cfg.url}/rest/v1/rpc/${fn}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
     let res;
     try {
-      res = await fetch(`${this.cfg.url}/rest/v1/rpc/${fn}`, {
+      res = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'apikey': this.cfg.key,
@@ -47,7 +50,7 @@ export class Api {
     } catch (err) {
       throw new ApiError(
         err.name === 'AbortError' ? 'Request timed out' : 'Network unavailable',
-        { offline: true },
+        { offline: true, endpoint },
       );
     } finally {
       clearTimeout(timer);
@@ -55,14 +58,19 @@ export class Api {
 
     if (!res.ok) {
       const detail = await readError(res);
-      // Postgres raises SQLSTATE 28000 for a bad token; PostgREST surfaces that
-      // as a 4xx with the message in the body.
-      const unauthorized = /invalid access token/i.test(detail) ||
-                           res.status === 401 || res.status === 403;
+      // Postgres raises SQLSTATE 28000 for a bad token, which PostgREST
+      // surfaces as a 4xx with the message in the body. A generic 401 from the
+      // gateway means the anon key is wrong instead, so keep them distinct.
+      const badToken = /invalid access token/i.test(detail);
+      const badKey = /api key/i.test(detail);
       throw new ApiError(
-        unauthorized ? 'Access token rejected'
-                     : detail || `Request failed (${res.status})`,
-        { status: res.status, unauthorized },
+        badToken ? 'Access token rejected'
+                 : detail || `Request failed (${res.status})`,
+        {
+          status: res.status,
+          unauthorized: badToken || (!badKey && (res.status === 401 || res.status === 403)),
+          endpoint,
+        },
       );
     }
 
